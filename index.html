@@ -8,14 +8,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐏</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦏</text></svg>">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <meta name="theme-color" content="#C1683C">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Bighorn">
 </head>
 <body>
 
   <!-- PIN gate -->
   <div id="pin-gate" style="display:none">
     <div class="gate-card">
-      <div class="ram-big">🐏</div>
+      <img class="rhino-big" src="assets/logo.webp" alt="Bighorn Pediatric Dentistry">
       <h2>Bighorn Scheduler</h2>
       <p style="color:var(--ink-soft)">Happy Children, Healthy Smiles.<br>Enter your PIN to open the scheduler.</p>
       <input id="pin-input" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4 digit PIN">
@@ -26,7 +32,7 @@
   </div>
 
   <header class="app-header">
-    <div class="ram-badge" id="ram" data-tip="Bighorn Pediatric Dentistry">🐏</div>
+    <div class="rhino-badge" id="rhino" data-tip="Bighorn Pediatric Dentistry"><img src="assets/logo.webp" alt="Bighorn Pediatric Dentistry logo"></div>
     <div class="brand">
       <h1>Bighorn Scheduler</h1>
       <p>Happy Children, Healthy Smiles · Sheridan &amp; Gillette, WY</p>
@@ -46,6 +52,10 @@
 
   <nav class="tabs no-print">
     <button data-tab="schedule" class="active" data-tip="The monthly calendar — your home base">🗓️ Schedule</button>
+    <button data-tab="year" data-tip="All 12 months on one screen">🔭 Year</button>
+    <button data-tab="reports" data-tip="Analytics, IV balance, custom reports">📈 Reports</button>
+    <button data-tab="team" data-tip="Add or edit doctors, hygienists, assistants — anyone">👥 Team</button>
+    <button data-tab="corner" data-tip="Private: reminders, to-dos, scrub days, birthdays & anniversaries">🌸 Kristie’s Corner<span id="corner-badge"></span></button>
     <button data-tab="rules" data-tip="Every rule the scheduler follows, in plain English">📖 Rules</button>
     <button data-tab="audit" data-tip="Your receipts: every schedule, trade-off, and edit">🧾 Audit Log</button>
     <button data-tab="settings" data-tip="Rule dials, PIN, tutorial, and the wish list">⚙️ Settings</button>

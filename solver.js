@@ -124,6 +124,17 @@
         ev(iso(tg), 'Extra-long Thanksgiving break (travel year)');
       }
     }
+    // Custom time-off ranges added from the Team tab
+    (cfg.customVacations || []).forEach(function (tv) {
+      var s = fromISO(tv.start), e = fromISO(tv.end || tv.start);
+      for (var d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
+        var dI = iso(d);
+        if (dI.slice(0, 7) === (y + '-' + pad(m)) && d.getDay() >= 1 && d.getDay() <= 5) {
+          off(tv.personId, dI, tv.reason || 'Time off');
+        }
+      }
+    });
+
     // Dr. Ledingham (or Dr. Cal if same person): Feb 1-5, 2027
     if (y === 2027 && m === 2) {
       var ledDoc = cfg.calIsLedingham ? 'cal' : 'ledingham';
@@ -160,8 +171,13 @@
     var viols = [];   // { severity: 'hard'|'soft'|'info', message, dates: [] }
     var notes = [];
 
-    var docIds = ['bailey', 'sam', 'landon', 'cal'];
-    if (!cfg.calIsLedingham) docIds.push('ledingham');
+    var inactive = cfg.inactiveProviders || [];
+    function isActive(doc) { return inactive.indexOf(doc) === -1; }
+    var docIds = ['bailey', 'sam', 'landon', 'cal'].filter(isActive);
+    if (!cfg.calIsLedingham && isActive('ledingham')) docIds.push('ledingham');
+    inactive.forEach(function (doc) {
+      notes.push(prettyDoc(doc) + ' is marked inactive — their rules are paused this month.');
+    });
 
     function slot(dIso) { return (sched[dIso] = sched[dIso] || {}); }
     function isOff(doc, dIso) { return vac[doc] && vac[doc][dIso]; }
@@ -213,8 +229,19 @@
       return true;
     }
 
+    /* ---------- 0. Pins: days Kristie locked in by hand ---------- */
+    (cfg.pins || []).forEach(function (p) {
+      if (p.date.slice(0, 7) !== (y + '-' + pad(m))) return;
+      if (!isActive(p.personId)) { notes.push('Skipped your pinned day for ' + prettyDoc(p.personId) + ' on ' + p.date + ' — they’re paused right now.'); return; }
+      if (assign(p.personId, p.date, p.loc, 'pinned')) {
+        notes.push(prettyDoc(p.personId) + ' pinned to ' + p.loc + ' on ' + p.date + ' (your lock-in).');
+      } else {
+        viols.push({ severity: 'soft', message: 'Your pinned day for ' + prettyDoc(p.personId) + ' on ' + p.date + ' collided with a vacation or another assignment.', dates: [p.date] });
+      }
+    });
+
     /* ---------- 1. Anchors: church Wednesdays (Bailey -> Sheridan) ---------- */
-    [1, 3].forEach(function (n) {
+    if (isActive('bailey')) [1, 3].forEach(function (n) {
       var d = nthWeekday(y, m, 3, n);
       if (!d) return;
       var dIso = iso(d);
@@ -232,19 +259,22 @@
     var freeWedsFor = function (doc) {
       return weds.filter(function (d) { return !assigned(doc, d.iso) && !isOff(doc, d.iso); });
     };
-    var bWeds = freeWedsFor('bailey');
-    var bSSC = bWeds.length ? bWeds[Math.floor(rand() * Math.min(2, bWeds.length))] : null;
-    if (bSSC) assign('bailey', bSSC.iso, 'SSC', 'surgery');
-    else viols.push({ severity: 'soft', message: 'Could not place Dr. Bailey’s SSC Wednesday this month (all Wednesdays are taken by church meetings, holidays, or vacation).', dates: [] });
-    var lWeds = freeWedsFor(ledDoc).filter(function (d) {
+    var bSSC = null;
+    if (isActive('bailey')) {
+      var bWeds = freeWedsFor('bailey');
+      bSSC = bWeds.length ? bWeds[Math.floor(rand() * Math.min(2, bWeds.length))] : null;
+      if (bSSC) assign('bailey', bSSC.iso, 'SSC', 'surgery');
+      else viols.push({ severity: 'soft', message: 'Could not place Dr. Bailey’s SSC Wednesday this month (all Wednesdays are taken by church meetings, holidays, or vacation).', dates: [] });
+    }
+    var lWeds = !isActive(ledDoc) ? [] : freeWedsFor(ledDoc).filter(function (d) {
       return !bSSC || Math.abs(fromISO(d.iso) - fromISO(bSSC.iso)) >= 13 * 86400000;
     });
-    if (!lWeds.length) lWeds = freeWedsFor(ledDoc).filter(function (d) {
+    if (!lWeds.length && isActive(ledDoc)) lWeds = freeWedsFor(ledDoc).filter(function (d) {
       return !bSSC || Math.abs(fromISO(d.iso) - fromISO(bSSC.iso)) >= 6 * 86400000;
     });
     var lSSC = lWeds.length ? pick(rand, lWeds) : null;
     if (lSSC) assign(ledDoc, lSSC.iso, 'SSC', 'surgery');
-    else viols.push({ severity: 'soft', message: 'Could not place ' + (cfg.calIsLedingham ? 'Dr. Cal’s (Ledingham)' : 'Dr. Ledingham’s') + ' SSC Wednesday a week apart from Dr. Bailey’s.', dates: [] });
+    else if (isActive(ledDoc)) viols.push({ severity: 'soft', message: 'Could not place ' + (cfg.calIsLedingham ? 'Dr. Cal’s (Ledingham)' : 'Dr. Ledingham’s') + ' SSC Wednesday a week apart from Dr. Bailey’s.', dates: [] });
 
     /* ---------- 3. Dr. Sam: 1st full week ---------- */
     var fullWeeks = weeks.filter(function (w) { return w.isFull; });
@@ -258,17 +288,22 @@
       if (missed.length) viols.push({ severity: 'soft', message: label + ' loses ' + missed.length + ' day(s) of the assigned week to vacation/other duties.', dates: missed });
     }
     var samWeek = null;
-    for (var swi = 0; swi < fullWeeks.length; swi++) {
-      var w = fullWeeks[swi];
-      var vacDays = w.workdays.filter(function (d) { return isOff('sam', d.iso); }).length;
-      if (vacDays === 0) { samWeek = w; break; }
+    if (isActive('sam')) {
+      for (var swi = 0; swi < fullWeeks.length; swi++) {
+        var w = fullWeeks[swi];
+        var vacDays = w.workdays.filter(function (d) { return isOff('sam', d.iso); }).length;
+        if (vacDays === 0) { samWeek = w; break; }
+      }
+      if (samWeek && samWeek !== fullWeeks[0]) notes.push('Dr. Sam’s week moved to the ' + ordinal(samWeek.fullIndex) + ' full week (the 1st full week overlaps his vacation).');
+      assignDocWeek('sam', samWeek || fullWeeks[0], cfg.samWeekOffice, 'Dr. Sam’s 1st-full-week');
     }
-    if (samWeek && samWeek !== fullWeeks[0]) notes.push('Dr. Sam’s week moved to the ' + ordinal(samWeek.fullIndex) + ' full week (the 1st full week overlaps his vacation).');
-    assignDocWeek('sam', samWeek || fullWeeks[0], cfg.samWeekOffice, 'Dr. Sam’s 1st-full-week');
 
     /* ---------- 4. Dr. Cal: 3rd full week ---------- */
-    var calWeek = fullWeeks[2] || fullWeeks[fullWeeks.length - 1];
-    assignDocWeek('cal', calWeek, cfg.calWeekOffice, 'Dr. Cal’s 3rd-full-week');
+    var calWeek = null;
+    if (isActive('cal')) {
+      calWeek = fullWeeks[2] || fullWeeks[fullWeeks.length - 1];
+      assignDocWeek('cal', calWeek, cfg.calWeekOffice, 'Dr. Cal’s 3rd-full-week');
+    }
 
     /* ---------- 5. IV sedation week ---------- */
     var quarterly = cfg.ivQuarterMonths.indexOf(m) !== -1;
@@ -283,6 +318,8 @@
     var ivInfo = { loc: ivLoc, week: ivWeek.monday, days: ivDays.map(function (d) { return d.iso; }), quarterly: quarterly };
 
     var landonIvIso = null;
+    if (quarterly && !isActive('bailey')) { quarterly = false; ivInfo.quarterly = false; notes.push('Quarterly IV week reassigned — Dr. Bailey is inactive.'); }
+    if (!isActive('sam') && ivLoc === 'GPD' && !quarterly && isActive('bailey')) { notes.push('Dr. Sam inactive — Dr. Bailey covers the Gillette IV days.'); }
     if (quarterly) {
       ivDays.forEach(function (d) {
         if (!assign('bailey', d.iso, 'GPD', 'IV')) viols.push({ severity: 'soft', message: 'Dr. Bailey could not take IV day ' + d.iso + ' (conflict).', dates: [d.iso] });
@@ -290,16 +327,18 @@
       notes.push('Quarterly month: Dr. Bailey covers the full 3-day IV week at Gillette.');
       landonIvIso = ivDays.length ? ivDays[0].iso : null; // Landon's monthly IV day tagged onto his GPD day
     } else if (ivLoc === 'GPD') {
-      ivDays.slice(0, 2).forEach(function (d) {
-        if (!assign('sam', d.iso, 'GPD', 'IV')) viols.push({ severity: 'soft', message: 'Dr. Sam could not take IV day ' + d.iso + '.', dates: [d.iso] });
+      var gpdIvDoc = isActive('sam') ? 'sam' : (isActive('bailey') ? 'bailey' : null);
+      if (gpdIvDoc) ivDays.slice(0, 2).forEach(function (d) {
+        if (!assign(gpdIvDoc, d.iso, 'GPD', 'IV')) viols.push({ severity: 'soft', message: prettyDoc(gpdIvDoc) + ' could not take IV day ' + d.iso + '.', dates: [d.iso] });
       });
       landonIvIso = ivDays[2] ? ivDays[2].iso : null;
     } else { // BPD IV week
-      ivDays.slice(0, 2).forEach(function (d) {
+      if (isActive('bailey')) ivDays.slice(0, 2).forEach(function (d) {
         if (!assign('bailey', d.iso, 'BPD', 'IV')) viols.push({ severity: 'soft', message: 'Dr. Bailey could not take IV day ' + d.iso + '.', dates: [d.iso] });
       });
       landonIvIso = ivDays[2] ? ivDays[2].iso : null;
     }
+    if (!isActive('landon')) landonIvIso = null;
 
     /* ---------- 6. Dr. Landon: 2x2 consecutive BPD days (+ possible IV @ BPD) ---------- */
     function consecutivePairs(week) {
@@ -318,7 +357,7 @@
       });
     }
     var pairPool = [];
-    weeks.forEach(function (w) {
+    if (isActive('landon')) weeks.forEach(function (w) {
       consecutivePairs(w).forEach(function (p) { if (pairOK(p)) pairPool.push({ week: w, pair: p }); });
     });
     // prefer pairs not on Fridays and (if IV @ BPD) covering Landon's IV day
@@ -339,7 +378,7 @@
       usedWeeks[entry.week.monday] = true;
       chosenPairs.push(entry);
     }
-    if (chosenPairs.length < cfg.landonBpdDays / 2) {
+    if (isActive('landon') && chosenPairs.length < cfg.landonBpdDays / 2) {
       viols.push({ severity: 'soft', message: 'Only ' + (chosenPairs.length * 2) + ' of ' + cfg.landonBpdDays + ' Sheridan days could be placed for Dr. Landon as back-to-back pairs without doubling up in Sheridan.', dates: [] });
     }
     if (ivLoc === 'BPD' && landonIvIso) {
@@ -358,7 +397,7 @@
     /* ---------- 7. Dr. Bailey: 5 GPD days in the 2nd & 4th full weeks ----------
        (placed BEFORE Landon's Gillette fill so his required days get the
         double-day budget first — Landon has the flexible schedule) */
-    var gpdNeeded = Math.max(0, cfg.baileyGpdTarget - (quarterly ? ivDays.length : 0));
+    var gpdNeeded = !isActive('bailey') ? 0 : Math.max(0, cfg.baileyGpdTarget - (quarterly ? ivDays.length : 0));
     var bWeek2 = fullWeeks[1], bWeek4 = fullWeeks[3];
     if (!bWeek4) { // months with only 3-4 full weeks: use the last non-Sam/Cal week
       var alt = weeks.filter(function (w) { return w !== samWeek && w !== calWeek && w !== bWeek2; });
@@ -396,7 +435,7 @@
       return c;
     }
     // pass 1: empty-GPD days; pass 2: double days within budget
-    [1, 2].forEach(function (pass) {
+    if (isActive('landon')) [1, 2].forEach(function (pass) {
       workdays.forEach(function (d) {
         if (landonGpdCount() >= cfg.landonGpdTarget) return;
         if (assigned('landon', d.iso) || isOff('landon', d.iso)) return;
@@ -407,7 +446,7 @@
       });
     });
     var lg = landonGpdCount();
-    if (lg < cfg.landonGpdTarget) {
+    if (isActive('landon') && lg < cfg.landonGpdTarget) {
       viols.push({
         severity: 'soft',
         message: 'Dr. Landon reached ' + lg + ' of ' + cfg.landonGpdTarget + ' Gillette days. Going higher would break the “max ' + cfg.maxDoublesPerWeekGPD + ' double-doctor days per week in Gillette” rule during the weeks Dr. Sam, Dr. Cal, or Dr. Bailey are there. To hit 15, either relax the Gillette double-day limit or trim another doctor’s Gillette days.',
@@ -431,14 +470,14 @@
       var fa = (a.dow === 5 ? 1 : 0) + rand() * 0.1, fb = (b.dow === 5 ? 1 : 0) + rand() * 0.1;
       return fa - fb; // Fridays last (limit Fridays at BPD)
     });
-    bpdSorted.forEach(function (d) {
+    if (isActive('bailey')) bpdSorted.forEach(function (d) {
       if (baileyCount('BPD') >= cfg.baileyBpdTarget) return;
       if (assigned('bailey', d.iso) || isOff('bailey', d.iso)) return;
       if (!cfg.allowDoublesBPD && officeDocs(d.iso, 'BPD').length > 0) return;
       assign('bailey', d.iso, 'BPD');
     });
     var bb = baileyCount('BPD');
-    if (bb < cfg.baileyBpdTarget) {
+    if (isActive('bailey') && bb < cfg.baileyBpdTarget) {
       viols.push({
         severity: 'soft',
         message: 'Dr. Bailey reached ' + bb + ' of ~' + cfg.baileyBpdTarget + ' Sheridan days. The rest of the month is taken by vacations, Gillette days, and days Dr. Landon holds Sheridan (no doubling in Sheridan).',

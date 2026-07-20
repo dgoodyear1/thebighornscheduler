@@ -49,6 +49,8 @@ BPS.DEFAULT_CONFIG = {
   limitBaileyFridaysBPD: true, // Limit Fridays at BPD; a weekday off should be a Friday (per Amanda)
 
   /* ---- Fun / app settings ---- */
+  showTips: true,              // Hover tooltips throughout the app
+  aiEndpoint: '',              // Private AI rule-helper endpoint (Dalton sets this up)
   hoursBaseline: 8,            // "It used to take me __ hours to make a schedule"
   workHoursPerDay: 8,          // 8am–5pm with lunch
   wishlistEmail: 'daltongoodyear@wyostays.com'
@@ -103,9 +105,29 @@ BPS.RULE_CARDS = [
   ]}
 ];
 
+/* Team roles — Kristie can add her own in the Team tab */
+BPS.DEFAULT_ROLES = ['Doctor', 'Dental Hygienist', 'Dental Assistant', 'Front Office', 'Office Manager', 'Sterilization Tech', 'Other'];
+
+/* Scrub-day colors */
+BPS.SCRUB_COLORS = [
+  { name: 'Teal',      hex: '#2E8B8B' },
+  { name: 'Navy',      hex: '#2C4770' },
+  { name: 'Wine',      hex: '#8E3B52' },
+  { name: 'Hunter Green', hex: '#3E6B4F' },
+  { name: 'Charcoal',  hex: '#4A4A4A' },
+  { name: 'Caribbean Blue', hex: '#2AA8C4' },
+  { name: 'Lavender',  hex: '#9B85C4' },
+  { name: 'Bighorn Rust', hex: '#C1683C' },
+  { name: 'Sunshine',  hex: '#D9A032' },
+  { name: 'Pink',      hex: '#D97BA6' }
+];
+
+/* Swatches for new team members */
+BPS.PEOPLE_COLORS = ['#C1683C', '#2E8B8B', '#D9A032', '#7B5EA7', '#5B7FBF', '#3E6B4F', '#8E3B52', '#2AA8C4', '#D97BA6', '#6B584A', '#B03A66', '#4A4A4A'];
+
 /* SHMILY collectibles — a gift from Ali 💛 */
 BPS.SHMILY_EGGS = [
-  { id: 'ram',      hint: 'The bighorn up top likes a good scratch behind the horns. Three pats ought to do it.' },
+  { id: 'ram',      hint: 'The rhino up top likes a good scratch behind the horn. Three pats ought to do it.' },
   { id: 'day14',    hint: 'Valentine’s isn’t the only month with love on the 14th. Peek at the corner of every 14th day.' },
   { id: 'tutorial', hint: 'Finish the tour — there’s something waiting at the end.' },
   { id: 'settings', hint: 'Scroll all the way to the bottom of Settings. Past the boring stuff.' },
