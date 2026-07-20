@@ -1657,8 +1657,10 @@
       '<button class="btn btn-primary" id="onb-next">' + (onbIdx === ONB_QS.length - 1 ? 'Start the tour 🎬' : 'Next ›') + '</button></div>';
     var back = document.createElement('div');
     back.id = 'onb-back';
-    back.innerHTML = '<div class="tut-back"></div><div class="tut-card">' + inner + '</div>';
+    back.innerHTML = '<div class="tut-back"></div><div class="tut-card">' +
+      '<button class="close-x tut-close" id="onb-exit" aria-label="Exit setup" data-tip="Exit — finish any time from Settings">✕</button>' + inner + '</div>';
     document.body.appendChild(back);
+    $('#onb-exit').addEventListener('click', skipOnboarding);
 
     $$('#onb-back [data-onb-val]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1673,6 +1675,12 @@
       if (onbIdx === ONB_QS.length - 1) finishOnboarding();
       else { onbIdx++; renderOnboarding(); }
     });
+  }
+  function skipOnboarding() {
+    save('bps_onboard_done', true);
+    var b = $('#onb-back'); if (b) b.remove();
+    toast('No problem — finish setup any time in Settings → 🧭 Re-run setup. The usual answers apply until then.', '', 5500);
+    logAudit('onboarding', 'Setup skipped — using the default answers for now.');
   }
   function collectOnbField(q) {
     var f = $('#onb-field');
@@ -1717,12 +1725,15 @@
     var s = TUT_STEPS[tutIdx];
     var back = document.createElement('div');
     back.id = 'tut-back';
-    back.innerHTML = '<div class="tut-back"></div><div class="tut-card"><h4>' + s.title + '</h4><p>' + s.body + '</p>' +
+    back.innerHTML = '<div class="tut-back"></div><div class="tut-card">' +
+      '<button class="close-x tut-close" id="tut-exit" aria-label="Exit tutorial">✕</button>' +
+      '<h4>' + s.title + '</h4><p>' + s.body + '</p>' +
       '<div class="tut-dots">' + TUT_STEPS.map(function (_, i) { return '<span class="' + (i === tutIdx ? 'on' : '') + '"></span>'; }).join('') + '</div>' +
       '<div style="display:flex;gap:10px;justify-content:space-between">' +
       '<button class="btn btn-ghost" id="tut-skip">Skip</button>' +
       '<button class="btn btn-primary" id="tut-next">' + (tutIdx === TUT_STEPS.length - 1 ? 'Finish 💛' : 'Next') + '</button></div></div>';
     document.body.appendChild(back);
+    $('#tut-exit').addEventListener('click', endTutorial);
     $('#tut-skip').addEventListener('click', endTutorial);
     $('#tut-next').addEventListener('click', function () {
       if (tutIdx === TUT_STEPS.length - 1) { findShmily('tutorial'); endTutorial(); }
@@ -2284,7 +2295,12 @@
     $('#pin-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') checkPin(); });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { closeModal(); return; }
+      if (e.key === 'Escape') {
+        if ($('#onb-back')) { skipOnboarding(); return; }
+        if ($('#tut-back')) { endTutorial(); return; }
+        closeModal();
+        return;
+      }
       var tag = (e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
       if ($('#modal-back') || $('#tut-back') || $('#onb-back') || $('#pin-gate').style.display !== 'none') return;

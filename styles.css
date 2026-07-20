@@ -316,7 +316,8 @@ input:focus, select:focus { outline: none; border-color: var(--teal); }
   padding: 22px; max-width: 380px; box-shadow: 0 16px 50px rgba(0,0,0,.35);
   left: 50%; top: 50%; transform: translate(-50%, -50%);
 }
-.tut-card h4 { margin: 0 0 8px; color: var(--rust); }
+.tut-card h4 { margin: 0 0 8px; color: var(--rust); padding-right: 40px; }
+.tut-close { position: absolute; top: 12px; right: 12px; float: none; }
 .tut-dots { display: flex; gap: 6px; margin: 14px 0; }
 .tut-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
 .tut-dots span.on { background: var(--rust); }
