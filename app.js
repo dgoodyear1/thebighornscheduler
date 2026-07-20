@@ -34,6 +34,7 @@
   var pins = load('bps_pins', {});       // 'YYYY-MM' -> [{personId,date,loc}]
   var customRules = load('bps_custom_rules', []); // [{id,kind,personId,weekday,office,text,active,setId}]
   var notebook = load('bps_notebook', []); // [{id,text,ts}]
+  var ruleCardOverrides = load('bps_rule_cards', {}); // who -> [rules]
   var ruleSets = load('bps_rule_sets', null); // [{id,name,active}]
   if (!ruleSets || !ruleSets.length) ruleSets = [{ id: 'default', name: 'Everyday rules', active: true }];
   if (!ruleSets.some(function (s) { return s.id === 'default'; })) ruleSets.unshift({ id: 'default', name: 'Everyday rules', active: true });
@@ -1186,16 +1187,24 @@
   /* ---------------- rules tab ---------------- */
   function renderRules() {
     var html = '<div class="panel"><h3>📖 The rule book</h3>' +
-      '<p style="color:var(--ink-soft)">These are the rules the scheduler follows, written the way Kristie wrote them. ' +
-      'Rule dials live in <strong>Settings</strong>; people, patterns and time off live in <strong>Team</strong>.</p><div class="card-grid">';
-    BPS.RULE_CARDS.forEach(function (card) {
+      '<p style="color:var(--ink-soft)">The rules the scheduler follows, written the way Kristie wrote them. ' +
+      'Tap ✏️ on any card to reword it. The <strong>dials below</strong> change what the engine actually does; people, patterns and time off live in <strong>Team</strong>.</p><div class="card-grid">';
+    BPS.RULE_CARDS.forEach(function (card, ci) {
       var doc = providers().filter(function (d) { return d.name === card.who; })[0];
+      var rules = ruleCardOverrides[card.who] || card.rules;
       html += '<div class="rule-card"><h4>' +
-        (doc ? '<span class="doc-dot" style="background:' + doc.color + '"></span>' : '🏥 ') + card.who + '</h4><ul>';
-      card.rules.forEach(function (r) { html += '<li>' + r + '</li>'; });
+        (doc ? '<span class="doc-dot" style="background:' + doc.color + '"></span>' : '🏥 ') + card.who +
+        '<button class="card-edit" data-card-edit="' + ci + '" data-tip="Reword this card">✏️</button></h4>' +
+        (ruleCardOverrides[card.who] ? '<p style="margin:0 0 6px"><span class="verify-badge">edited by you</span></p>' : '') + '<ul>';
+      rules.forEach(function (r) { html += '<li>' + esc(r) + '</li>'; });
       html += '</ul></div>';
     });
     html += '</div></div>';
+
+    // Rule dials — editable right here
+    html += '<div class="panel"><h3>🎛 Rule dials <span style="font-weight:400;font-size:.85rem;color:var(--ink-soft)">— the numbers behind the rule book</span></h3>' +
+      '<p style="color:var(--ink-soft)">Change anything here and the next schedule you build follows it. (Same dials as Settings.)</p>' +
+      ruleDialsHtml() + '</div>';
 
     // Kristie's own rules
     html += '<div class="panel"><h3>📝 Your own rules</h3>' +
@@ -1216,6 +1225,7 @@
         html += '<div class="corner-row' + (r.active === false || set.active === false ? ' done-row' : '') + '">' +
           '<button class="switch sm" data-rule-toggle="' + r.id + '" aria-label="Rule on/off"></button>' +
           '<span style="flex:1">' + (r.kind === 'note' ? '🗒 ' : '⚖️ ') + esc(customRuleText(r)) + '</span>' +
+          '<button class="btn btn-ghost btn-sm" data-rule-edit="' + r.id + '">✏️</button>' +
           '<button class="btn btn-ghost btn-sm" data-rule-del="' + r.id + '">✕</button></div>';
       });
     });
@@ -1290,30 +1300,28 @@
     return html;
   }
 
-  /* ---------------- settings tab ---------------- */
-  function renderSettings() {
-    function switchRow(key, label, hint, verify) {
-      return '<div class="switch-row">' +
-        '<button class="switch ' + (cfg[key] ? 'on' : '') + '" data-cfg-bool="' + key + '" aria-label="' + label + '"></button>' +
-        '<div><strong>' + label + '</strong> ' + (verify ? '<span class="verify-badge">please verify</span>' : '') +
-        '<br><span style="color:var(--ink-soft);font-size:.88rem">' + hint + '</span></div></div>';
-    }
-    function numRow(key, label, hint, verify) {
-      return '<label class="field">' + label + ' ' + (verify ? '<span class="verify-badge">please verify</span>' : '') +
-        '<span class="hint">' + hint + '</span>' +
-        '<input type="number" data-cfg-num="' + key + '" value="' + cfg[key] + '" min="0" max="31"></label>';
-    }
-    function selRow(key, label, hint, opts, verify) {
-      var html = '<label class="field">' + label + ' ' + (verify ? '<span class="verify-badge">please verify</span>' : '') +
-        '<span class="hint">' + hint + '</span><select data-cfg-sel="' + key + '">';
-      opts.forEach(function (o) {
-        html += '<option value="' + o[0] + '"' + (cfg[key] === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-      });
-      return html + '</select></label>';
-    }
-    var html = '<div class="panel"><h3>⚙️ Rule dials</h3>' +
-      '<p style="color:var(--ink-soft)">The first five were answered during setup — change them any time, or <strong>re-run setup</strong> below.</p>' +
-      switchRow('calIsLedingham', 'Dr. Cal and Dr. Ledingham are the same person', 'If they’re two different doctors, switch this OFF and Dr. Ledingham gets his own color, SSC Wednesdays and vacations.') +
+  /* ---------------- config row helpers (shared: Settings + Rules) ---------------- */
+  function switchRow(key, label, hint) {
+    return '<div class="switch-row">' +
+      '<button class="switch ' + (cfg[key] ? 'on' : '') + '" data-cfg-bool="' + key + '" aria-label="' + label + '"></button>' +
+      '<div><strong>' + label + '</strong>' +
+      '<br><span style="color:var(--ink-soft);font-size:.88rem">' + hint + '</span></div></div>';
+  }
+  function numRow(key, label, hint) {
+    return '<label class="field">' + label +
+      '<span class="hint">' + hint + '</span>' +
+      '<input type="number" data-cfg-num="' + key + '" value="' + cfg[key] + '" min="0" max="31"></label>';
+  }
+  function selRow(key, label, hint, opts) {
+    var html = '<label class="field">' + label +
+      '<span class="hint">' + hint + '</span><select data-cfg-sel="' + key + '">';
+    opts.forEach(function (o) {
+      html += '<option value="' + o[0] + '"' + (cfg[key] === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+    });
+    return html + '</select></label>';
+  }
+  function ruleDialsHtml() {
+    return switchRow('calIsLedingham', 'Dr. Cal and Dr. Ledingham are the same person', 'If they’re two different doctors, switch this OFF and Dr. Ledingham gets his own color, SSC Wednesdays and vacations.') +
       numRow('maxDoublesPerWeekAll', 'Most double-doctor days allowed in any week', 'The notes said “can not do double doctor days 5 days per week” — we read that as “at most 4.”') +
       selRow('baileyMainOffice', 'Dr. Bailey’s main office', '', [['BPD', 'Sheridan (BPD)'], ['GPD', 'Gillette (GPD)']]) +
       selRow('samWeekOffice', 'Dr. Sam’s monthly week is at…', '', [['GPD', 'Gillette (GPD)'], ['BPD', 'Sheridan (BPD)']]) +
@@ -1324,7 +1332,14 @@
       numRow('landonGpdTarget', 'Dr. Landon — Gillette days per month', '“15 days at GPD per month.”') +
       numRow('landonBpdDays', 'Dr. Landon — Sheridan days per month', 'Placed as back-to-back pairs to minimize travel.') +
       selRow('ivOverride', 'IV sedation weeks', 'Normally alternates offices automatically; quarterly months are Dr. Bailey’s full Gillette week.', [['auto', 'Alternate automatically'], ['BPD', 'Force Sheridan this month'], ['GPD', 'Force Gillette this month']]) +
-      switchRow('limitBaileyFridaysBPD', 'Keep Dr. Bailey’s Fridays light', 'If there’s a day off during the week it should be a Friday — not a Monday or Wednesday (per Amanda).') +
+      switchRow('limitBaileyFridaysBPD', 'Keep Dr. Bailey’s Fridays light', 'If there’s a day off during the week it should be a Friday — not a Monday or Wednesday (per Amanda).');
+  }
+
+  /* ---------------- settings tab ---------------- */
+  function renderSettings() {
+    var html = '<div class="panel"><h3>⚙️ Rule dials</h3>' +
+      '<p style="color:var(--ink-soft)">Also editable right on the <strong>Rules</strong> tab. The first five were answered during setup — change them any time, or <strong>re-run setup</strong> below.</p>' +
+      ruleDialsHtml() +
       '</div>';
 
     html += '<div class="panel"><h3>🎈 Fun & app settings</h3>' +
@@ -1335,6 +1350,21 @@
       '<button class="btn btn-secondary" id="btn-tutorial" data-tip="Watch the walkthrough again">🎓 Replay the tutorial</button> ' +
       '<button class="btn btn-secondary" id="btn-onboard" data-tip="Answer the setup questions again">🧭 Re-run setup</button> ' +
       '<button class="btn btn-ghost" id="btn-wishlist" data-tip="Send Dalton an idea for the app">💡 Wish list — request a feature</button>' +
+      '</div>';
+
+    html += '<div class="panel"><h3>📱 Put it on your phone</h3>' +
+      '<p style="color:var(--ink-soft)">The scheduler installs like a real app — rhino icon on your home screen, works even without internet.</p>' +
+      '<div class="card-grid"><div class="rule-card"><h4>🍎 iPhone / iPad</h4><ol style="margin:0;padding-left:20px">' +
+      '<li>Open this page in <strong>Safari</strong></li>' +
+      '<li>Tap the <strong>Share</strong> button (square with the ↑ arrow)</li>' +
+      '<li>Scroll down, tap <strong>“Add to Home Screen”</strong></li>' +
+      '<li>Tap <strong>Add</strong> — done! 🦏</li></ol></div>' +
+      '<div class="rule-card"><h4>🤖 Android</h4><ol style="margin:0;padding-left:20px">' +
+      '<li>Open this page in <strong>Chrome</strong></li>' +
+      '<li>Tap the <strong>⋮</strong> menu (top right)</li>' +
+      '<li>Tap <strong>“Add to Home screen”</strong> (or “Install app”)</li>' +
+      '<li>Tap <strong>Install</strong> — done! 🦏</li></ol></div></div>' +
+      '<p style="color:var(--ink-soft);font-size:.85rem;margin-bottom:0">💻 On a computer: Chrome and Edge show a little install icon at the right end of the address bar.</p>' +
       '</div>';
 
     html += '<div class="panel"><h3>🔄 Device sync</h3>' +
@@ -1676,6 +1706,7 @@
     { title: 'Kristie’s Corner 🌸', body: 'Your private page: reminders, a little to-do list, scrub-day planning, and heads-ups for birthdays and work anniversaries — with time to grab a gift. Nothing there is ever printed or shared.' },
     { title: 'Fix anything by hand', body: 'Tap any day to move a doctor, add a note, or 📌 lock the day so rebuilds don’t touch it. I’ll warn you if something breaks a rule — but you’re the boss.' },
     { title: 'Share it', body: 'Print, save a PDF, email, or copy as a text. Only the work schedule goes out — private things stay private. Done before your coffee’s cold. ☕' },
+    { title: 'Take it with you 📱', body: 'On your phone, open this same link in Safari (iPhone) or Chrome (Android) and choose “Add to Home Screen.” You get a rhino icon that opens like a real app — even without internet. Full steps are in Settings.' },
     { title: 'One more thing… 💛', body: 'Ali hid a few little surprises in here for you. Keep your eyes open. (This is the first one — tap Finish to collect it.)' }
   ];
   var tutIdx = 0;
@@ -1815,6 +1846,87 @@
         save('bps_rule_sets', ruleSets);
         logAudit('rules', 'Rule set deleted: ' + s.name);
         render();
+      });
+    });
+
+    // rule-card rewording
+    $$('[data-card-edit]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var card = BPS.RULE_CARDS[+b.dataset.cardEdit];
+        var rules = ruleCardOverrides[card.who] || card.rules;
+        openModal('<button class="close-x" onclick="document.getElementById(\'modal-back\').remove()">✕</button>' +
+          '<h3>✏️ ' + esc(card.who) + ' — reword this card</h3>' +
+          '<p style="color:var(--ink-soft)">One rule per line. This changes the <em>wording</em> on the Rules page — to change what the scheduler actually does, use the rule dials or your own rules.</p>' +
+          '<textarea id="card-text" rows="' + Math.max(5, rules.length + 1) + '" style="width:100%;font-family:inherit;font-size:.95rem;padding:12px;border-radius:12px;border:2px solid var(--line)">' + esc(rules.join('\n')) + '</textarea>' +
+          '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">' +
+          '<button class="btn btn-primary" id="card-save">Save</button>' +
+          (ruleCardOverrides[card.who] ? '<button class="btn btn-ghost" id="card-reset">↩️ Back to the original</button>' : '') +
+          '</div>');
+        $('#card-save').addEventListener('click', function () {
+          var lines = $('#card-text').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+          if (!lines.length) { toast('The card needs at least one rule line. 😊'); return; }
+          ruleCardOverrides[card.who] = lines;
+          save('bps_rule_cards', ruleCardOverrides);
+          logAudit('rules', 'Rule card reworded: ' + card.who);
+          closeModal(); render();
+        });
+        var cr2 = $('#card-reset');
+        if (cr2) cr2.addEventListener('click', function () {
+          delete ruleCardOverrides[card.who];
+          save('bps_rule_cards', ruleCardOverrides);
+          logAudit('rules', 'Rule card restored to original: ' + card.who);
+          closeModal(); render();
+        });
+      });
+    });
+
+    // custom-rule editing
+    $$('[data-rule-edit]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var r = customRules.filter(function (x) { return x.id === b.dataset.ruleEdit; })[0];
+        if (!r) return;
+        var isNote = r.kind === 'note';
+        var html2 = '<button class="close-x" onclick="document.getElementById(\'modal-back\').remove()">✕</button>' +
+          '<h3>✏️ Edit rule</h3>';
+        if (isNote) {
+          html2 += '<label class="field">The note<input type="text" id="rm-text" value="' + esc(r.text) + '" style="max-width:100%"></label>';
+        } else {
+          html2 += '<label class="field">Who<select id="rm-person">';
+          providers().forEach(function (p) { html2 += '<option value="' + p.id + '"' + (r.personId === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>'; });
+          html2 += '</select></label>' +
+            '<label class="field">Rule<select id="rm-kind">' +
+            '<option value="never"' + (r.kind === 'never' ? ' selected' : '') + '>never works on</option>' +
+            '<option value="always"' + (r.kind === 'always' ? ' selected' : '') + '>always works</option>' +
+            '</select></label>' +
+            '<label class="field">Day<select id="rm-weekday">';
+          for (var w = 1; w <= 5; w++) html2 += '<option value="' + w + '"' + (Number(r.weekday) === w ? ' selected' : '') + '>' + WEEKDAY_NAMES[w] + 's</option>';
+          html2 += '</select></label>' +
+            '<label class="field" id="rm-office-wrap">Office (for “always works”)<select id="rm-office">' +
+            ['BPD', 'GPD', 'SSC'].map(function (o) { return '<option value="' + o + '"' + (r.office === o ? ' selected' : '') + '>' + BPS.OFFICES[o].city + ' (' + o + ')</option>'; }).join('') +
+            '</select></label>';
+        }
+        html2 += '<label class="field">Rule set<select id="rm-set">';
+        ruleSets.forEach(function (s) { html2 += '<option value="' + s.id + '"' + ((r.setId || 'default') === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; });
+        html2 += '</select></label>' +
+          '<button class="btn btn-primary" id="rm-save">Save</button>';
+        openModal(html2);
+        $('#rm-save').addEventListener('click', function () {
+          if (isNote) {
+            var t = $('#rm-text').value.trim();
+            if (!t) { toast('The note can’t be empty. 😊'); return; }
+            r.text = t;
+          } else {
+            r.personId = $('#rm-person').value;
+            r.kind = $('#rm-kind').value;
+            r.weekday = Number($('#rm-weekday').value);
+            r.office = $('#rm-office').value;
+          }
+          r.setId = $('#rm-set').value;
+          save('bps_custom_rules', customRules);
+          logAudit('rules', 'Custom rule edited: ' + customRuleText(r));
+          toast('Saved — the next schedule follows the updated rule.');
+          closeModal(); render();
+        });
       });
     });
 
