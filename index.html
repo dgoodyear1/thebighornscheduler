@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bighorn Scheduler — Happy Children, Healthy Smiles</title>
+  <meta name="description" content="The doctor scheduler for Bighorn Pediatric Dentistry — Sheridan & Gillette, Wyoming.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐏</text></svg>">
+</head>
+<body>
+
+  <!-- PIN gate -->
+  <div id="pin-gate" style="display:none">
+    <div class="gate-card">
+      <div class="ram-big">🐏</div>
+      <h2>Bighorn Scheduler</h2>
+      <p style="color:var(--ink-soft)">Happy Children, Healthy Smiles.<br>Enter your PIN to open the scheduler.</p>
+      <input id="pin-input" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4 digit PIN">
+      <br><br>
+      <button class="btn btn-primary btn-big" id="pin-btn">Open</button>
+      <p style="color:var(--ink-soft);font-size:.8rem;margin-top:14px">First time here? The starting PIN is 1111 —<br>you can change it in Settings.</p>
+    </div>
+  </div>
+
+  <header class="app-header">
+    <div class="ram-badge" id="ram" data-tip="Bighorn Pediatric Dentistry">🐏</div>
+    <div class="brand">
+      <h1>Bighorn Scheduler</h1>
+      <p>Happy Children, Healthy Smiles · Sheridan &amp; Gillette, WY</p>
+    </div>
+    <div class="header-spacer"></div>
+    <div class="trackers no-print">
+      <div class="tracker" id="tracker-saved" data-tip="Time this app has saved you versus making the schedule by hand. Set your old time in Settings.">
+        <div class="num">0 hrs</div>
+        <div class="lbl">Hours saved</div>
+      </div>
+      <div class="tracker" id="tracker-sched" data-tip="Total doctor-hours this app has successfully placed on the calendar.">
+        <div class="num">0 hrs</div>
+        <div class="lbl">Hours scheduled</div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs no-print">
+    <button data-tab="schedule" class="active" data-tip="The monthly calendar — your home base">🗓️ Schedule</button>
+    <button data-tab="rules" data-tip="Every rule the scheduler follows, in plain English">📖 Rules</button>
+    <button data-tab="audit" data-tip="Your receipts: every schedule, trade-off, and edit">🧾 Audit Log</button>
+    <button data-tab="settings" data-tip="Rule dials, PIN, tutorial, and the wish list">⚙️ Settings</button>
+  </nav>
+
+  <main id="view"></main>
+
+  <footer class="app-footer no-print">
+    Built with 💛 for Kristie · Bighorn Pediatric Dentistry ·
+    <span class="heart-link" id="footer-heart" data-tip="What’s this little heart…?">♡<span id="shmily-count"></span></span>
+    <br><span style="font-size:.75rem">Something you wish it did? Use the Wish List button in Settings.</span>
+  </footer>
+
+  <div id="toasts"></div>
+
+  <script src="data.js"></script>
+  <script src="solver.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
